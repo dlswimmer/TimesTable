@@ -34,6 +34,27 @@ export function buildSnapshot(state) {
   };
 }
 
+/**
+ * The snapshot behind the teacher link, trimmed to what the parent chose to
+ * share in the parent dashboard (settings.share). Mastery is always shared.
+ */
+export function buildTeacherSnapshot(state) {
+  const share = { speed: true, rounds: true, ...(state.settings?.share || {}) };
+  const snap = buildSnapshot(state);
+  snap.hide = [];
+  if (!share.speed) {
+    snap.hide.push('speed');
+    for (const f of Object.values(snap.facts)) f.avg = 0;
+    snap.history = snap.history.map((h) => ({ ...h, secs: 0 }));
+  }
+  if (!share.rounds) {
+    snap.hide.push('rounds');
+    // Keep only what the weekly numbers need; drop the round-by-round list.
+    snap.history = snap.history.map(({ t, right, total, secs }) => ({ t, right, total, secs }));
+  }
+  return snap;
+}
+
 function stat(snap, k) {
   return snap.facts[k] || { box: -1, right: 0, wrong: 0, avg: 0 };
 }
@@ -56,7 +77,7 @@ function windowStats(history, from, to) {
   return { rounds: list.length, right, total, accuracy: pct(right, total), secs, days };
 }
 
-export function analyze(snap) {
+export function analyze(snap, { weeks: weekCount = 6, days: dayCount = 28 } = {}) {
   const now = Date.now();
   const history = snap.history || [];
   const allKeys = [...new Set(TABLES.flatMap((a) => TABLES.map((b) => key(a, b))))];
@@ -75,15 +96,15 @@ export function analyze(snap) {
     return { table: t, ...counts, accuracy: pct(right, right + wrong), secs: avgN ? round1(avgSum / avgN) : null };
   });
 
-  const weeks = Array.from({ length: 6 }, (_, i) => {
+  const weeks = Array.from({ length: weekCount }, (_, i) => {
     const to = now - i * 7 * DAY;
     return { label: i === 0 ? 'This week' : i === 1 ? 'Last week' : `${i} weeks ago`, ...windowStats(history, to - 7 * DAY, to) };
   }).reverse();
 
-  const calendar = Array.from({ length: 28 }, (_, i) => {
+  const calendar = Array.from({ length: dayCount }, (_, i) => {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - (27 - i));
+    d.setDate(d.getDate() - (dayCount - 1 - i));
     const k = dayKey(d.getTime());
     return { date: d, rounds: history.filter((h) => dayKey(h.t) === k).length };
   });

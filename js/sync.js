@@ -11,7 +11,7 @@ const SDK = 'https://www.gstatic.com/firebasejs/10.14.1';
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
 const CODE_LENGTH = 12;
 export const REPORT_CODE_LENGTH = 16;
-const HISTORY_CAP = 100;
+export const HISTORY_CAP = 500;
 
 export const syncConfigured = Boolean(FIREBASE_CONFIG && FIREBASE_CONFIG.projectId);
 
@@ -43,6 +43,10 @@ const max = (a, b) => Math.max(a || 0, b || 0);
  * badges and history are unioned; preferences come from the newer save.
  */
 export function merge(a, b) {
+  // An erase on one device wins over anything from before it.
+  if ((a.resetAt || 0) !== (b.resetAt || 0)) {
+    return (a.resetAt || 0) > (b.resetAt || 0) ? { ...a } : { ...b };
+  }
   const [older, newer] = (a.updated || 0) <= (b.updated || 0) ? [a, b] : [b, a];
   const out = { ...older, ...newer };
 

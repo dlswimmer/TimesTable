@@ -8,7 +8,7 @@ function fresh() {
   return {
     version: VERSION,
     name: '',
-    settings: { difficulty: 'easy', qtype: 'mixed', sound: true, voice: false, speed: 6, avatar: 'rank', theme: 'default', goal: { rounds: 0, tables: [] } },
+    settings: { difficulty: 'easy', qtype: 'mixed', sound: true, voice: false, speed: 6, avatar: 'rank', theme: 'default', goal: { rounds: 0, tables: [] }, levelLock: false, parentPin: '', share: { speed: true, rounds: true } },
     // facts["3x7"] = { right, wrong, box, last }  (box 0..5, Leitner-style)
     facts: {},
     xp: 0,
@@ -25,6 +25,7 @@ function fresh() {
     goalPaid: [],        // dates the daily-goal bonus was paid
     familyCode: '',      // cloud sync code, '' = this device only
     updated: 0,          // ms timestamp of last change
+    resetAt: 0,          // when progress was last erased (newer reset wins when syncing)
   };
 }
 
@@ -64,7 +65,19 @@ export function save(state, touch = true) {
   if (touch && onSave) onSave(state);
 }
 
-export function reset() {
+/**
+ * A clean save. `keep` carries over fields that should survive an erase
+ * (the family code and parent PIN). The reset time lets synced devices
+ * adopt the erase instead of merging the old progress back in.
+ */
+export function reset(keep = {}) {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
-  return fresh();
+  const s = fresh();
+  s.resetAt = Date.now();
+  if (keep.familyCode) s.familyCode = keep.familyCode;
+  if (keep.parentPin) s.settings.parentPin = keep.parentPin;
+  if (keep.name) { s.name = keep.name; s.askedName = true; }
+  return s;
 }
+
+export const SAVE_KEY = KEY;
