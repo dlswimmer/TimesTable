@@ -14,6 +14,7 @@ import {
   pushReport, deleteReport, REPORT_CODE_LENGTH, merge,
 } from './sync.js';
 import { buildSnapshot, buildTeacherSnapshot, analyze, summaryText } from './report-data.js';
+import qrcode from './vendor/qrcode.js';
 
 const root = document.getElementById('report');
 // Site root (this file is in js/), so links work from the parent/ folder.
@@ -73,6 +74,9 @@ function errorText() {
 
 /** Redraw after outside changes, unless the parent is typing in a field. */
 function refresh() {
+  // The lock screen must change when the PIN or connection state changes,
+  // even if the PIN box has focus (it is focused on purpose).
+  if (!isUnlocked() && shownGate !== gateMode()) return render();
   const el = document.activeElement;
   if (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && root.contains(el)) return;
   if (document.querySelector('.modal')) return;
@@ -84,6 +88,7 @@ function startSync() {
   connect(state.familyCode, {
     getLocal: () => state,
     applyRemote: (merged) => {
+      joining = false;
       state = merged;
       save(state, false);
       refresh();
@@ -104,6 +109,8 @@ onStatus((st) => {
   document.querySelectorAll('.syncerror').forEach((el) => {
     el.textContent = st === 'offline' ? errorText() : '';
   });
+  if (joining && st === 'synced') joining = false;
+  if ((st === 'synced' || st === 'offline') && !isUnlocked()) refresh();
 });
 
 // The game may be open in another tab of this browser.
@@ -115,7 +122,17 @@ window.addEventListener('storage', (e) => {
   refresh();
 });
 
+// A brand-new device (no PIN, no progress) that has just been linked waits for
+// the family's progress before showing anything. Otherwise it would ask for a
+// new PIN and show an empty dashboard until the cloud copy arrived.
+let joining = false;
+
+function isBlank(s) {
+  return !s.settings.parentPin && !Object.keys(s.facts || {}).length && !(s.history || []).length;
+}
+
 function linkDevice(code) {
+  joining = isBlank(state);
   state.familyCode = code;
   state.askedName = true;
   save(state, false);
@@ -153,10 +170,21 @@ function setUnlocked(on) {
   } catch { /* private mode: they'll just enter the PIN again */ }
 }
 
-let gateMode = null; // null | 'forgot'
+let forgotting = false;
 let forgotQ = null;
 
+let shownGate = null;
+
+function gateMode() {
+  if (isUnlocked()) return null;
+  if (joining && syncConfigured && state.familyCode) return 'joining';
+  if (!state.settings.parentPin) return 'setpin';
+  return forgotting ? 'forgot' : 'enter';
+}
+
 function renderGate() {
+  shownGate = gateMode();
+  if (shownGate === 'joining') return renderJoining();
   const hasPin = Boolean(state.settings.parentPin);
   const linkedHint = syncConfigured && state.familyCode
     ? `<p class="muted small">Linked to family ${formatCode(state.familyCode)} · <span class="syncstatus">${STATUS_TEXT[getStatus()] || ''}</span></p>` : '';
@@ -172,7 +200,7 @@ function renderGate() {
       </form>
       <p class="err" id="pinerr" role="alert"></p>
       ${syncConfigured && !state.familyCode ? '<p class="muted small">Setting this up on your own phone? Open the family link from the game\'s device first so your progress and PIN come across.</p>' : ''}`;
-  } else if (gateMode === 'forgot') {
+  } else if (forgotting) {
     if (!forgotQ) forgotQ = [13 + Math.floor(Math.random() * 17), 13 + Math.floor(Math.random() * 17)];
     body = `
       <h1>Forgot the PIN?</h1>
@@ -226,19 +254,34 @@ function renderGate() {
       input.focus();
     }
   });
-  document.getElementById('forgot')?.addEventListener('click', () => { gateMode = 'forgot'; forgotQ = null; renderGate(); });
-  document.getElementById('cancelforgot')?.addEventListener('click', () => { gateMode = null; renderGate(); });
+  document.getElementById('forgot')?.addEventListener('click', () => { forgotting = true; forgotQ = null; renderGate(); });
+  document.getElementById('cancelforgot')?.addEventListener('click', () => { forgotting = false; renderGate(); });
   document.getElementById('forgotform')?.addEventListener('submit', (e) => {
     e.preventDefault();
     if (Number(document.getElementById('forgotans').value) === forgotQ[0] * forgotQ[1]) {
       state.settings.parentPin = '';
       persist();
-      gateMode = null;
+      forgotting = false;
       renderGate();
     } else {
       err.textContent = 'Not quite. Try again.';
     }
   });
+}
+
+function renderJoining() {
+  const offline = getStatus() === 'offline';
+  root.innerHTML = `
+    <section class="card gate">
+      <h1>${offline ? 'Can\'t reach the family' : 'Connecting…'}</h1>
+      <p>${offline ? 'This device is linked to' : 'Getting progress for'} family <b>${formatCode(state.familyCode)}</b>.</p>
+      ${offline ? `<p class="err syncerror">${esc(errorText())}</p>
+        <div class="actions center"><button class="btn primary" id="retry">Try again</button><button class="btn" id="skipjoin">Continue anyway</button></div>`
+        : '<p class="muted"><span class="spinner" aria-hidden="true"></span> <span class="syncstatus">' + (STATUS_TEXT[getStatus()] || '') + '</span></p>'}
+      <p><a class="btn ghost" href="${site()}">← Back to the game</a></p>
+    </section>`;
+  document.getElementById('retry')?.addEventListener('click', () => { startSync(); render(); });
+  document.getElementById('skipjoin')?.addEventListener('click', () => { joining = false; render(); });
 }
 
 // ---------- layout ----------
@@ -739,6 +782,28 @@ function pageLink(page, code) {
   return site(`${page}?family=${formatCode(code)}`);
 }
 
+/** A QR code for a link, as an inline SVG (black on white so any phone camera reads it). */
+function qrSvg(text) {
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const m = 4; // quiet zone
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + m} ${y + m}h1v1h-1z`;
+  return `<svg class="qr" viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" role="img" aria-label="QR code for this link" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+
+/** A read-only link with Copy and a QR code to scan from another device. */
+function linkBox(label, url, { open = false } = {}) {
+  return `
+    <div class="linkbox">
+      ${label ? `<p class="lbl">${label}</p>` : ''}
+      <span class="row"><input readonly value="${esc(url)}" aria-label="${esc(label || 'Link')}"><button class="btn" data-copy>Copy</button></span>
+      <details ${open ? 'open' : ''}><summary>QR code</summary>${qrSvg(url)}<p class="muted small">Point the other device's camera at it.</p></details>
+    </div>`;
+}
+
 function teacherLink(code) {
   return site(`report/?r=${code}`);
 }
@@ -759,12 +824,8 @@ function syncHtml() {
     <p class="err syncerror">${getStatus() === 'offline' ? esc(errorText()) : ''}</p>
     <p class="muted small">Family code</p>
     <div class="familycode">${formatCode(state.familyCode)}</div>
-    <label>Link for a grown-up's phone (opens this dashboard)
-      <span class="row"><input readonly value="${esc(pageLink('parent/', state.familyCode))}"><button class="btn" data-copy>Copy</button></span>
-    </label>
-    <label>Link for another device to play on
-      <span class="row"><input readonly value="${esc(pageLink('', state.familyCode))}"><button class="btn" data-copy>Copy</button></span>
-    </label>
+    ${linkBox('For a grown-up\'s phone (opens this dashboard)', pageLink('parent/', state.familyCode), { open: true })}
+    ${linkBox('For another device to play on', pageLink('', state.familyCode))}
     <p class="muted small">Anyone with the code can see and change this progress, so share it only with family. For a teacher, use the read-only link instead.</p>
     <button class="btn" id="unlink">Unlink this device</button>`;
 }
@@ -778,7 +839,7 @@ function sharingHtml() {
         <h2>🍎 Teacher view</h2>
         ${!syncConfigured ? '<p class="muted">The teacher link needs cloud sync, which isn\'t set up on this site.</p>' : state.reportCode ? `
           <p>A read-only report is shared at this link. It updates as ${name} plays and can't change anything.</p>
-          <span class="row"><input readonly value="${esc(teacherLink(state.reportCode))}"><button class="btn" data-copy>Copy</button></span>
+          ${linkBox('', teacherLink(state.reportCode))}
           <p><a class="btn ghost" href="${esc(teacherLink(state.reportCode))}" target="_blank" rel="noopener">Preview what the teacher sees ↗</a></p>` : `
           <p>Make a read-only link for a teacher or tutor. It shows less than this dashboard, and you choose what's in it.</p>
           <button class="btn primary" id="teacheron">Create teacher link</button>`}
@@ -872,6 +933,12 @@ function joinFromLink() {
   const code = cleanCode(params.get('family'));
   history.replaceState(null, '', location.pathname + location.hash);
   if (!code || !syncConfigured || code === state.familyCode) return false;
+  // A fresh device (a new phone or a private window) has nothing to lose, so
+  // the link itself is the answer. Ask only if this device has its own progress.
+  if (isBlank(state)) {
+    linkDevice(code);
+    return true;
+  }
   const dlg = document.createElement('div');
   dlg.className = 'modal';
   dlg.innerHTML = `
@@ -888,9 +955,10 @@ function joinFromLink() {
   };
   dlg.querySelector('#dolink').addEventListener('click', () => done(true));
   dlg.querySelector('#nolink').addEventListener('click', () => done(false));
-  return true;
+  return false;
 }
 
-startSync();
+// Reloaded while still waiting for the first copy from the cloud?
+if (state.familyCode && isBlank(state)) joining = true;
+if (!joinFromLink() || !state.familyCode) startSync();
 render();
-joinFromLink();
