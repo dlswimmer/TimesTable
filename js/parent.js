@@ -1,4 +1,4 @@
-// The parent dashboard (parent.html): history and stats over time, plus every
+// The parent dashboard (parent/): history and stats over time, plus every
 // grown-up setting (level, goals, sync, sharing, erasing). It reads and writes
 // the same save as the game, so it works on the child's device or, with cloud
 // sync, on a parent's phone. A parent PIN keeps curious players out.
@@ -16,6 +16,9 @@ import {
 import { buildSnapshot, buildTeacherSnapshot, analyze, summaryText } from './report-data.js';
 
 const root = document.getElementById('report');
+// Site root (this file is in js/), so links work from the parent/ folder.
+const SITE = new URL('../', import.meta.url).href;
+const site = (path = '') => new URL(path, SITE).href;
 let state = load();
 
 const DAY = 864e5;
@@ -195,7 +198,7 @@ function renderGate() {
     <section class="card gate">
       ${body}
       ${linkedHint}
-      <p><a class="btn ghost" href="./">← Back to the game</a></p>
+      <p><a class="btn ghost" href="${site()}">← Back to the game</a></p>
     </section>`;
   const err = document.getElementById('pinerr');
   root.querySelector('input')?.focus();
@@ -265,7 +268,7 @@ function render() {
         <p class="meta">${rank.emoji} ${rank.title} · last practiced ${ago(last?.t)}${syncConfigured && state.familyCode ? ` · <span class="syncstatus" data-status="${getStatus()}">${STATUS_TEXT[getStatus()] || ''}</span>` : ''}</p>
       </div>
       <div class="actions">
-        <a class="btn ghost" href="./">🎮 Game</a>
+        <a class="btn ghost" href="${site()}">🎮 Game</a>
         <button class="btn" id="lock">🔒 Lock</button>
       </div>
     </header>
@@ -733,11 +736,11 @@ function wireSettings() {
 // ---------- sharing & sync ----------
 
 function pageLink(page, code) {
-  return new URL(`${page || './'}?family=${formatCode(code)}`, location.href).href;
+  return site(`${page}?family=${formatCode(code)}`);
 }
 
 function teacherLink(code) {
-  return new URL(`report.html?r=${code}`, location.href).href;
+  return site(`report/?r=${code}`);
 }
 
 function syncHtml() {
@@ -757,7 +760,7 @@ function syncHtml() {
     <p class="muted small">Family code</p>
     <div class="familycode">${formatCode(state.familyCode)}</div>
     <label>Link for a grown-up's phone (opens this dashboard)
-      <span class="row"><input readonly value="${esc(pageLink('parent.html', state.familyCode))}"><button class="btn" data-copy>Copy</button></span>
+      <span class="row"><input readonly value="${esc(pageLink('parent/', state.familyCode))}"><button class="btn" data-copy>Copy</button></span>
     </label>
     <label>Link for another device to play on
       <span class="row"><input readonly value="${esc(pageLink('', state.familyCode))}"><button class="btn" data-copy>Copy</button></span>
@@ -796,7 +799,7 @@ function sharingHtml() {
         <section class="card form">
           <h2>📄 Reports</h2>
           <div class="actions">
-            <a class="btn" href="report.html">Full printable report</a>
+            <a class="btn" href="${site('report/')}">Full printable report</a>
             <button class="btn" id="copysum">📋 Copy summary</button>
           </div>
           <p class="muted small">The summary is a few sentences for an email or text.</p>
@@ -862,7 +865,7 @@ const TAB_RENDER = {
 
 // ---------- start up ----------
 
-/** parent.html?family=CODE links a parent's phone to the family. */
+/** parent/?family=CODE links a parent's phone to the family. */
 function joinFromLink() {
   const params = new URLSearchParams(location.search);
   if (!params.has('family')) return false;

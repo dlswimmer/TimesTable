@@ -1,12 +1,13 @@
 // The report page. Two ways in:
-//   report.html            -> this device's own progress (parents)
-//   report.html?r=CODE     -> a read-only teacher snapshot from the cloud
+//   report/            -> this device's own progress (parents)
+//   report/?r=CODE     -> a read-only teacher snapshot from the cloud
 
 import { load } from './storage.js';
 import { buildSnapshot, analyze, summaryText } from './report-data.js';
 import { cleanCode, fetchReport, REPORT_CODE_LENGTH, syncConfigured } from './sync.js';
 
 const root = document.getElementById('report');
+const SITE = new URL('../', import.meta.url).href; // site root (this file is in js/)
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fact = (k) => { const [a, b] = k.split('x').map(Number); return `${a} × ${b} = ${a * b}`; };
 const MODE = { practice: 'Practice', blitz: 'Beat the Clock', fix: 'Fix Mistakes', daily: 'Daily Challenge', focus: 'Focus Tables', boss: 'Boss Battle' };
@@ -49,7 +50,7 @@ function render(snap, { teacher }) {
         <p class="meta">${teacher ? 'Shared read-only report' : 'From this device'} · updated ${date}</p>
       </div>
       <div class="actions">
-        ${teacher ? '' : '<a class="btn ghost" href="parent.html">← Parent dashboard</a>'}
+        ${teacher ? '' : `<a class="btn ghost" href="${SITE}parent/">← Parent dashboard</a>`}
         <button class="btn" id="copy">📋 Copy summary</button>
         <button class="btn primary" id="print">🖨️ Print / PDF</button>
       </div>
@@ -147,7 +148,7 @@ function render(snap, { teacher }) {
 }
 
 function message(title, body) {
-  root.innerHTML = `<section class="card msg"><h1>${title}</h1><p>${body}</p><p><a class="btn" href="./">Go to the game</a></p></section>`;
+  root.innerHTML = `<section class="card msg"><h1>${title}</h1><p>${body}</p><p><a class="btn" href="${SITE}">Go to the game</a></p></section>`;
 }
 
 async function main() {

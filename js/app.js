@@ -230,7 +230,7 @@ function renderHome() {
       <button class="link" data-go="badges">🏅 Badges (${Object.keys(state.badges).length}/${BADGES.length})</button>
       <button class="link" data-go="map">🗺️ Fact Map</button>
       <button class="link" data-go="settings">⚙️ Settings</button>
-      <a class="link" href="parent.html">👪 Parents</a>
+      <a class="link" href="parent/">👪 Parents</a>
     </nav>
   `;
 
@@ -863,7 +863,7 @@ function renderMap() {
 
 // ---------- settings ----------
 // Only the kid-friendly switches live here. Goals, levels, sync, sharing and
-// erasing progress are in the parent dashboard (parent.html).
+// erasing progress are in the parent dashboard (parent/).
 
 function renderSettings() {
   screen = renderSettings;
@@ -878,7 +878,7 @@ function renderSettings() {
     <section class="card settings grownups">
       <h2>👪 For grown-ups</h2>
       <p class="hint">Goals, levels, progress history, cloud sync and sharing are in the parent dashboard.</p>
-      <a class="btn" href="parent.html">Open the parent dashboard</a>
+      <a class="btn" href="parent/">Open the parent dashboard</a>
     </section>`;
   app.querySelector('.back').addEventListener('click', renderHome);
   document.getElementById('sound').addEventListener('change', (e) => {
