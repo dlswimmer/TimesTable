@@ -19,15 +19,15 @@ A small, kid-friendly times table practice game. Plain HTML, CSS and JavaScript 
 - **Division** unlocks once 3 tables are mastered up to ×10, and only asks about facts already mastered (parents can unlock it early or turn it off). Also **read-aloud questions** (browser speech), and a **dot-grid picture** after each miss.
 - **Speed goal:** a fact is only "mastered" once it's answered within the speed limit (default 6 seconds, set in Settings).
 - **Answer times:** each fact keeps a running average answer time and each round logs seconds per answer.
-- **Parent dashboard (`parent.html`, the 👪 Parents link in the game):** a separate, PIN-protected page for grown-ups.
+- **Parent dashboard (`/parent/`, the 👪 Parents link in the game):** a separate, PIN-protected page for grown-ups.
   - *Overview:* facts mastered, accuracy and speed this week vs last, days practiced, practice time, today's goal, newly mastered and most-missed facts, mastery by table, and 12-week trends for rounds, accuracy and speed.
   - *Activity:* a 12-week practice calendar and every saved round (last 500) grouped by day, with score, speed, time spent and the facts missed. Filter by mode.
   - *Facts:* the 12 × 12 grid by mastery, accuracy or speed, details for any fact, problem facts, slowest facts, and a by-table breakdown.
   - *Settings:* name, level (and whether the child may change it), daily goal, focus tables, division, speed goal, bonus gems, parent PIN, resetting one table, and erasing everything (on every linked device).
   - *Sharing & sync:* the teacher link (choose whether it includes speeds and the round list), printable report, copy summary, and cloud sync with links for a parent's phone or another play device.
   The PIN is stored as a hash in the save, so it syncs to linked devices. "Forgot PIN?" asks a grown-up multiplication question. It keeps kids out; it is not real security.
-- **Parent report (`report.html`):** a printable dashboard with mastery by table, week-by-week accuracy and speed, a practice calendar, stuck and slowest facts, and the full fact grid. Open it from the parent dashboard's Sharing tab, which also has a **Copy summary** button for email.
-- **Teacher link (optional, needs cloud sync set up):** a read-only link (`report.html?r=CODE`) to a snapshot holding only the first name and math progress, with answer speeds and the round list optional. It updates as he plays, can't change the game, and can be turned off.
+- **Parent report (`/report/`):** a printable dashboard with mastery by table, week-by-week accuracy and speed, a practice calendar, stuck and slowest facts, and the full fact grid. Open it from the parent dashboard's Sharing tab, which also has a **Copy summary** button for email.
+- **Teacher link (optional, needs cloud sync set up):** a read-only link (`/report/?r=CODE`; old `report.html?r=` links redirect) to a snapshot holding only the first name and math progress, with answer speeds and the round list optional. It updates as he plays, can't change the game, and can be turned off.
 - **Cloud sync (optional):** link devices with a family code so a parent can see progress from their own phone.
 
 Progress is always saved in the browser (`localStorage`). With cloud sync on, it is also merged into Firebase Firestore so every linked device sees the same progress, and play still works offline.
@@ -68,4 +68,4 @@ python3 -m http.server 8000
 | `js/fx.js` | Sound effects and confetti |
 | `js/extras.js` | Daily challenge, gems and shop, bosses, goals, weekly summary, read-aloud, dot grid |
 | `js/app.js` | Screens and game flow (kid-facing) |
-| `parent.html`, `parent.css`, `js/parent.js` | Parent dashboard: PIN, stats tabs, settings, sharing and sync |
+| `parent/index.html`, `parent.css`, `js/parent.js` | Parent dashboard: PIN, stats tabs, settings, sharing and sync |

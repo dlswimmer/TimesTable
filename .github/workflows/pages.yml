@@ -26,7 +26,7 @@ jobs:
       - name: Collect site files
         run: |
           mkdir _site
-          cp -r index.html style.css report.html report.css parent.html parent.css js _site/
+          cp -r index.html style.css report.css parent.css report.html parent.html report parent js _site/
       - uses: actions/upload-pages-artifact@v3
       - id: deployment
         uses: actions/deploy-pages@v4
