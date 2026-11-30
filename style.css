@@ -555,3 +555,8 @@ select {
 .actions.left { justify-content: flex-start; margin: 0 0 12px; }
 a.btn { text-decoration: none; display: inline-block; }
 .grownups p { margin: 0 0 8px; }
+
+/* ---------- level chosen by a parent ---------- */
+a.link { text-decoration: none; display: inline-block; }
+.lockedlevel { display: flex; align-items: center; gap: 8px; font-size: 1.2rem; margin: 0 0 10px; }
+.lockedlevel .big { font-size: 2rem; }

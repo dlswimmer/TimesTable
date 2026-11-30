@@ -1,4 +1,4 @@
-import { load, save, reset, setOnSave } from './storage.js';
+import { load, save, setOnSave, SAVE_KEY } from './storage.js';
 import {
   LEVELS, factsFor, parseKey, pickFact, record, troubleFacts, stat, tipFor, MASTERED_BOX,
   divisionUnlocked, divisionMode, canDivide, masteredTableCount, DIVISION_TABLES_NEEDED,
@@ -7,14 +7,13 @@ import { makeQuestion, answerText, spokenText, QTYPE_LABELS } from './questions.
 import { rankFor, pointsFor, BADGES, checkBadges, touchDay } from './rewards.js';
 import { sfx, setSound, confetti } from './fx.js';
 import {
-  syncConfigured, makeCode, formatCode, cleanCode, connect, disconnect, schedulePush, getStatus, getLastError, onStatus,
-  pushReport, deleteReport, REPORT_CODE_LENGTH,
+  syncConfigured, formatCode, cleanCode, connect, schedulePush, getStatus, onStatus, pushReport, merge, HISTORY_CAP,
 } from './sync.js';
-import { buildSnapshot, summaryText } from './report-data.js';
+import { buildTeacherSnapshot } from './report-data.js';
 import {
   today, dateStreak, gems, addGems, DAILY_LENGTH, dailyDoneToday, dailyPool, openChest, markDailyDone,
   roundsToday, checkGoal, AVATARS, THEMES, owns, buy, avatarEmoji, applyTheme,
-  BOSSES, BOSS_HP, BOSS_HEARTS, bossBeaten, markBossBeaten, weeklySummary, canSpeak, speak, dotGridHtml,
+  BOSSES, BOSS_HP, BOSS_HEARTS, bossBeaten, markBossBeaten, canSpeak, speak, dotGridHtml,
 } from './extras.js';
 
 const app = document.getElementById('app');
@@ -65,29 +64,25 @@ function startSync() {
 
 setOnSave((s) => {
   schedulePush(s);
-  if (s.reportCode) pushReport(s.reportCode, buildSnapshot(s));
+  if (s.reportCode) pushReport(s.reportCode, buildTeacherSnapshot(s));
 });
-const ERROR_HELP = {
-  'permission-denied': 'The cloud database refused access. Check that the Firestore rules from firestore.rules are published.',
-  'not-found': 'The cloud database was not found. Check that a Firestore database named (default) exists.',
-  'failed-precondition': 'The cloud database is not set up yet. Create the Firestore database in the Firebase console.',
-  unavailable: 'Can\'t reach the internet right now. It will sync when the connection is back.',
-};
-
-function errorText() {
-  const code = getLastError();
-  if (!code) return '';
-  return `${ERROR_HELP[code] || 'Something went wrong talking to the cloud.'} (${code})`;
-}
 
 onStatus((st) => {
   document.querySelectorAll('.syncstatus').forEach((el) => {
     el.textContent = STATUS_TEXT[st] || st;
     el.dataset.status = st;
   });
-  document.querySelectorAll('.syncerror').forEach((el) => {
-    el.textContent = st === 'offline' ? errorText() : '';
-  });
+});
+
+// The parent dashboard may change the save in another tab of this browser.
+window.addEventListener('storage', (e) => {
+  if (e.key !== SAVE_KEY) return;
+  const before = state.familyCode;
+  state = merge(state, load());
+  setSound(state.settings.sound);
+  applyTheme(state);
+  if (state.familyCode !== before) startSync();
+  if (screen && !document.querySelector('.modal')) screen();
 });
 
 function linkDevice(code) {
@@ -176,6 +171,15 @@ function renderHome() {
         <button class="btn focus" data-mode="focus">⭐ Practice my focus tables: ${goal.tables.map((t) => `×${t}`).join(' ')}</button>` : ''}
     </section>
 
+    ${state.settings.levelLock ? `
+    <section class="card">
+      <h2>1. Your level</h2>
+      <p class="lockedlevel"><span class="big">${level.emoji}</span> <b>${esc(level.label)}</b>${level.id === 'custom' ? ` · ${level.tables.map((t) => `×${t}`).join(' ')}` : ''}</p>
+      <div class="mastery">
+        <div class="meter"><span style="width:${Math.round((mastered / pool.length) * 100)}%"></span></div>
+        <small>${mastered} of ${pool.length} facts mastered at this level</small>
+      </div>
+    </section>` : `
     <section class="card">
       <h2>1. Pick your level</h2>
       <div class="levels">
@@ -195,7 +199,7 @@ function renderHome() {
         <div class="meter"><span style="width:${Math.round((mastered / pool.length) * 100)}%"></span></div>
         <small>${mastered} of ${pool.length} facts mastered at this level</small>
       </div>
-    </section>
+    </section>`}
 
     <section class="card">
       <h2>2. Pick a question style</h2>
@@ -224,9 +228,9 @@ function renderHome() {
     <nav class="footer">
       <button class="link" data-go="shop">🛍️ Shop</button>
       <button class="link" data-go="badges">🏅 Badges (${Object.keys(state.badges).length}/${BADGES.length})</button>
-      <button class="link" data-go="progress">📈 Progress</button>
       <button class="link" data-go="map">🗺️ Fact Map</button>
       <button class="link" data-go="settings">⚙️ Settings</button>
+      <a class="link" href="parent.html">👪 Parents</a>
     </nav>
   `;
 
@@ -261,7 +265,6 @@ function renderHome() {
   app.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => startRound(b.dataset.mode)));
   app.querySelector('[data-go="badges"]').addEventListener('click', renderBadges);
   app.querySelector('[data-go="map"]').addEventListener('click', renderMap);
-  app.querySelector('[data-go="progress"]').addEventListener('click', renderProgress);
   app.querySelector('[data-go="settings"]').addEventListener('click', renderSettings);
   app.querySelectorAll('[data-go="shop"]').forEach((b) => b.addEventListener('click', renderShop));
   app.querySelector('[data-go="bosses"]').addEventListener('click', renderBosses);
@@ -341,7 +344,7 @@ function startRound(mode, opts = {}) {
     mode, level, pool, total, qtype,
     table: opts.table, hp: BOSS_HP, hearts: BOSS_HEARTS,
     index: 0, right: 0, streak: 0, bestStreak: 0, points: 0,
-    missed: [], recent: [], answered: false,
+    missed: [], recent: [], answered: false, startedAt: Date.now(),
     endsAt: mode === 'blitz' ? Date.now() + BLITZ_SECONDS * 1000 : 0,
   };
   if (mode === 'blitz') {
@@ -640,7 +643,9 @@ function finishRound() {
     points: r.points + bonus,
     missed: r.missed,
     secs: r.times?.length ? Math.round((r.times.reduce((x, y) => x + y, 0) / r.times.length) * 10) / 10 : 0,
-  }].slice(-100);
+    dur: Math.round((Date.now() - r.startedAt) / 1000),
+    qtype: r.qtype,
+  }].slice(-HISTORY_CAP);
   const gemsWon = Math.max(1, Math.round((r.points + bonus) / 10)) + (bossFirstWin ? 60 : 0);
   addGems(state, gemsWon);
   const goalGems = checkGoal(state);
@@ -857,85 +862,25 @@ function renderMap() {
 }
 
 // ---------- settings ----------
-
-function shareLink(code) {
-  return `${location.origin}${location.pathname}?family=${formatCode(code)}`;
-}
-
-function syncCardHtml() {
-  if (!syncConfigured) {
-    return `
-      <h2>☁️ Cloud sync</h2>
-      <p class="hint">Cloud sync isn't set up on this site yet, so progress stays in this browser.</p>`;
-  }
-  if (!state.familyCode) {
-    return `
-      <h2>☁️ Cloud sync</h2>
-      <p class="hint">Turn this on to see progress from a parent's phone or another device. You'll get a family code to open on the other device.</p>
-      <button class="btn go" id="syncon">Turn on sync</button>
-      <label class="joinlabel">Already have a family code?
-        <span class="joinrow"><input id="joincode" placeholder="ABCD-EFGH-JKMN" autocapitalize="characters" autocomplete="off"><button class="btn" id="join">Link</button></span>
-      </label>
-      <p class="hint" id="joinerr" hidden>That code doesn't look right. It has 12 letters and numbers.</p>`;
-  }
-  return `
-    <h2>☁️ Cloud sync</h2>
-    <p>Status: <b class="syncstatus" data-status="${getStatus()}">${STATUS_TEXT[getStatus()] || ''}</b></p>
-    <p class="hint syncerror">${getStatus() === 'offline' ? esc(errorText()) : ''}</p>
-    <p class="hint">Family code</p>
-    <div class="familycode">${formatCode(state.familyCode)}</div>
-    <p class="hint">Open this link on another device to see the same progress:</p>
-    <div class="joinrow"><input id="sharelink" readonly value="${esc(shareLink(state.familyCode))}"><button class="btn" id="copy">Copy</button></div>
-    <p class="hint">Anyone with the code or link can see and change this progress, so only share it with family.</p>
-    <button class="btn" id="unlink">Unlink this device</button>`;
-}
+// Only the kid-friendly switches live here. Goals, levels, sync, sharing and
+// erasing progress are in the parent dashboard (parent.html).
 
 function renderSettings() {
   screen = renderSettings;
+  const synced = syncConfigured && state.familyCode;
   app.innerHTML = `
     <div class="playbar"><button class="link back">← Back</button><span class="modelabel">⚙️ Settings</span><span></span></div>
     <section class="card settings">
-      <label>Player name <input id="name" maxlength="20" value="${esc(state.name)}"></label>
       <label class="row"><input type="checkbox" id="sound" ${state.settings.sound ? 'checked' : ''}> Sounds</label>
       ${canSpeak() ? `<label class="row"><input type="checkbox" id="voice" ${state.settings.voice ? 'checked' : ''}> Read questions out loud 🔊</label>` : ''}
+      ${synced ? `<p class="hint">Cloud sync: <b class="syncstatus" data-status="${getStatus()}">${STATUS_TEXT[getStatus()] || ''}</b></p>` : ''}
     </section>
-    <section class="card settings">
+    <section class="card settings grownups">
       <h2>👪 For grown-ups</h2>
-      <label>Daily goal
-        <select id="goalrounds">
-          ${[0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}" ${(state.settings.goal?.rounds || 0) === n ? 'selected' : ''}>${n ? `${n} round${n > 1 ? 's' : ''} a day` : 'No goal'}</option>`).join('')}
-        </select>
-      </label>
-      <p class="hint">Reaching the goal gives 💎 30 once a day.</p>
-      <p><b>Focus tables</b></p>
-      <div class="tablepick" id="focus">
-        ${ALL_TABLES.map((t) => `<button class="chip ${(state.settings.goal?.tables || []).includes(t) ? 'on' : ''}" data-focus="${t}">×${t}</button>`).join('')}
-      </div>
-      <p class="hint">Focus tables get their own practice button, and the daily challenge uses them.</p>
-      <label>Division
-        <select id="division">
-          ${[['auto', `Unlock after mastering ${DIVISION_TABLES_NEEDED} tables (default)`], ['on', 'Unlocked now'], ['off', 'Off']]
-            .map(([v, l]) => `<option value="${v}" ${divisionMode(state) === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select>
-      </label>
-      <p class="hint">With the default, a division question only uses facts he has already mastered (42 ÷ 6 appears once 6 × 7 is mastered).</p>
-      <label>Speed needed to master a fact
-        <select id="speed">
-          ${[[0, 'No time limit'], [10, '10 seconds (relaxed)'], [6, '6 seconds (default)'], [4, '4 seconds (quick)'], [3, '3 seconds (lightning)']]
-            .map(([v, l]) => `<option value="${v}" ${(state.settings.speed ?? 6) === v ? 'selected' : ''}>${l}</option>`).join('')}
-        </select>
-      </label>
-      <p class="hint">Slower right answers still count, but a fact only becomes "mastered" when answered this fast.</p>
-    </section>
-    <section class="card settings">${syncCardHtml()}</section>
-    <section class="card settings">
-      <button class="btn danger" id="reset">Start over (erase progress)</button>
+      <p class="hint">Goals, levels, progress history, cloud sync and sharing are in the parent dashboard.</p>
+      <a class="btn" href="parent.html">Open the parent dashboard</a>
     </section>`;
   app.querySelector('.back').addEventListener('click', renderHome);
-  document.getElementById('name').addEventListener('input', (e) => {
-    state.name = e.target.value.trim();
-    persist();
-  });
   document.getElementById('sound').addEventListener('change', (e) => {
     state.settings.sound = e.target.checked;
     setSound(e.target.checked);
@@ -945,244 +890,6 @@ function renderSettings() {
     state.settings.voice = e.target.checked;
     if (e.target.checked) speak('I will read the questions out loud.');
     persist();
-  });
-  const goalOf = () => ({ rounds: 0, tables: [], ...(state.settings.goal || {}) });
-  document.getElementById('goalrounds').addEventListener('change', (e) => {
-    state.settings.goal = { ...goalOf(), rounds: Number(e.target.value) };
-    persist();
-  });
-  app.querySelectorAll('[data-focus]').forEach((b) => b.addEventListener('click', () => {
-    const t = Number(b.dataset.focus);
-    const set = new Set(goalOf().tables);
-    if (set.has(t)) set.delete(t); else set.add(t);
-    state.settings.goal = { ...goalOf(), tables: [...set].sort((x, y) => x - y) };
-    b.classList.toggle('on', set.has(t));
-    persist();
-  }));
-  document.getElementById('division').addEventListener('change', (e) => {
-    state.settings.division = e.target.value;
-    persist();
-  });
-  document.getElementById('speed').addEventListener('change', (e) => {
-    state.settings.speed = Number(e.target.value);
-    persist();
-  });
-  document.getElementById('syncon')?.addEventListener('click', () => {
-    linkDevice(makeCode());
-    renderSettings();
-  });
-  document.getElementById('join')?.addEventListener('click', () => {
-    const code = cleanCode(document.getElementById('joincode').value);
-    if (!code) {
-      document.getElementById('joinerr').hidden = false;
-      return;
-    }
-    linkDevice(code);
-    renderSettings();
-  });
-  document.getElementById('copy')?.addEventListener('click', async (e) => {
-    const input = document.getElementById('sharelink');
-    try {
-      await navigator.clipboard.writeText(input.value);
-    } catch {
-      input.select();
-      document.execCommand('copy');
-    }
-    e.target.textContent = 'Copied!';
-  });
-  document.getElementById('unlink')?.addEventListener('click', () => {
-    if (!confirm('Stop syncing this device? Progress stays saved here and in the cloud.')) return;
-    disconnect();
-    state.familyCode = '';
-    save(state, false);
-    renderSettings();
-  });
-  document.getElementById('reset').addEventListener('click', () => {
-    const msg = state.familyCode
-      ? 'Erase all progress on this device? This device will also be unlinked from cloud sync (the cloud copy is kept).'
-      : 'Erase all progress, XP and badges? This cannot be undone.';
-    if (confirm(msg)) {
-      disconnect();
-      state = reset();
-      persist();
-      renderHome();
-    }
-  });
-}
-
-// ---------- progress (for grown-ups) ----------
-
-const MODE_ICON = { practice: '⭐', blitz: '⏱️', fix: '🔧', daily: '🎁', focus: '🎯', boss: '👾' };
-
-function factChips(keys, cls = '') {
-  return keys.map((k) => { const [a, b] = parseKey(k); return `<span class="chip ${cls}">${a} × ${b} = ${a * b}</span>`; }).join('');
-}
-
-function slowestFacts(n = 8) {
-  return Object.entries(state.facts)
-    .filter(([, s]) => s.avg)
-    .sort((x, y) => y[1].avg - x[1].avg)
-    .slice(0, n);
-}
-
-function speedHtml() {
-  const weekAgo = Date.now() - 7 * 864e5;
-  const timed = (state.history || []).filter((h) => h.secs);
-  const avgOf = (list) => (list.length ? Math.round((list.reduce((n, h) => n + h.secs * h.total, 0) / list.reduce((n, h) => n + h.total, 0)) * 10) / 10 : 0);
-  const thisWeek = avgOf(timed.filter((h) => h.t >= weekAgo));
-  const lastWeek = avgOf(timed.filter((h) => h.t < weekAgo && h.t >= weekAgo - 7 * 864e5));
-  const slow = slowestFacts();
-  const recent = timed.slice(-12);
-  const most = Math.max(1, ...recent.map((h) => h.secs));
-  if (!timed.length && !slow.length) return '<p class="hint">Speed shows up here after a few rounds.</p>';
-  const trend = thisWeek && lastWeek
-    ? (thisWeek < lastWeek ? ` <span class="faster">▼ ${Math.round((lastWeek - thisWeek) * 10) / 10}s faster than last week</span>` : thisWeek > lastWeek ? ` <span class="slower">▲ ${Math.round((thisWeek - lastWeek) * 10) / 10}s slower than last week</span>` : '')
-    : '';
-  return `
-    <p class="weekline">Average answer time this week: <b>${thisWeek ? `${thisWeek}s` : '–'}</b>${trend}</p>
-    ${recent.length > 1 ? `
-      <p class="hint">Average seconds per answer, last ${recent.length} rounds (shorter is faster)</p>
-      <div class="bars speedbars">${recent.map((h) => `<div class="bar"><span style="height:${(h.secs / most) * 100}%"></span><b>${h.secs}</b><small>${MODE_ICON[h.mode] || ''}</small></div>`).join('')}</div>` : ''}
-    ${slow.length ? `<p><b>🐢 Slowest facts</b> (average time)</p>
-      <div class="chips">${slow.map(([k, s]) => { const [a, b] = parseKey(k); return `<span class="chip trouble">${a} × ${b} <small>${s.avg}s</small></span>`; }).join('')}</div>` : ''}`;
-}
-
-function weeklyHtml() {
-  const w = weeklySummary(state);
-  if (!w.rounds) return '<p class="hint">No rounds in the last 7 days yet.</p>';
-  const pct = w.total ? Math.round((w.right / w.total) * 100) : 0;
-  return `
-    <p class="weekline">Played <b>${w.rounds} round${w.rounds > 1 ? 's' : ''}</b> on <b>${w.days} day${w.days > 1 ? 's' : ''}</b>, getting <b>${pct}%</b> right (${w.right} of ${w.total}).</p>
-    <p><b>🌟 Newly mastered:</b> ${w.newlyMastered.length ? w.newlyMastered.length : 'none yet'}</p>
-    ${w.newlyMastered.length ? `<div class="chips">${factChips(w.newlyMastered.slice(0, 12), 'good')}</div>` : ''}
-    <p><b>😬 Still stuck on:</b> ${w.stuck.length ? '' : 'nothing, nice!'}</p>
-    ${w.stuck.length ? `<div class="chips">${factChips(w.stuck, 'trouble')}</div>` : ''}`;
-}
-
-async function copyText(text, button) {
-  try {
-    await navigator.clipboard.writeText(text);
-    if (button) button.textContent = '✅ Copied!';
-  } catch {
-    prompt('Copy this:', text);
-  }
-}
-
-function teacherLink(code) {
-  return new URL(`report.html?r=${code}`, location.href).href;
-}
-
-function teacherCardHtml() {
-  if (!syncConfigured) return '';
-  if (!state.reportCode) {
-    return `
-      <p><b>Share with a teacher</b></p>
-      <p class="hint">Makes a read-only link to the report. It shows only ${esc((state.name || 'his').split(' ')[0])}'s first name and math progress, stays up to date, and can't change anything in the game. You can turn it off anytime.</p>
-      <button class="btn" id="teacheron">🍎 Create teacher link</button>`;
-  }
-  return `
-    <p><b>🍎 Teacher link is on</b></p>
-    <div class="joinrow"><input id="teacherlink" readonly value="${esc(teacherLink(state.reportCode))}"><button class="btn" id="copyteacher">Copy</button></div>
-    <p class="hint">Read-only and updates as he plays. Turning it off makes the link stop working.</p>
-    <button class="btn" id="teacheroff">Turn off teacher link</button>`;
-}
-
-function renderProgress() {
-  screen = renderProgress;
-  const history = state.history || [];
-  const weekAgo = Date.now() - 7 * 864e5;
-  const week = history.filter((h) => h.t >= weekAgo);
-  const wRight = week.reduce((n, h) => n + h.right, 0);
-  const wTotal = week.reduce((n, h) => n + h.total, 0);
-  const all = factsFor(ALL_TABLES, 12);
-  const mastered = all.filter((k) => stat(state, k).box >= MASTERED_BOX).length;
-  const trouble = troubleFacts(state).slice(0, 12);
-  const rank = rankFor(state.xp);
-
-  // Rounds per day, last 7 days
-  const days = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - (6 - i));
-    const start = d.getTime();
-    const n = history.filter((h) => h.t >= start && h.t < start + 864e5).length;
-    return { label: d.toLocaleDateString(undefined, { weekday: 'short' }), n };
-  });
-  const most = Math.max(1, ...days.map((d) => d.n));
-
-  const when = (t) => new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-  app.innerHTML = `
-    <div class="playbar"><button class="link back">← Back</button><span class="modelabel">📈 Progress</span><span></span></div>
-    <section class="card">
-      <h2>${esc(state.name || 'Player')} · ${rank.emoji} ${rank.title}</h2>
-      <p class="hint">${syncConfigured && state.familyCode ? `Cloud sync: <span class="syncstatus">${STATUS_TEXT[getStatus()] || ''}</span>` : 'Progress saved on this device only. Turn on cloud sync in Settings to see it elsewhere.'}</p>
-      <div class="stats four">
-        <div><b>${state.rounds}</b><small>rounds played</small></div>
-        <div><b>${wTotal ? Math.round((wRight / wTotal) * 100) + '%' : '–'}</b><small>right this week</small></div>
-        <div><b>${mastered}/${all.length}</b><small>facts mastered</small></div>
-        <div><b>${state.days.streak || 0}</b><small>days in a row</small></div>
-        <div><b>${dateStreak(state.dailyDone)}</b><small>daily challenge streak</small></div>
-        <div><b>${(state.bosses || []).length}/12</b><small>bosses beaten</small></div>
-        <div><b>${(state.settings.goal?.rounds) ? `${Math.min(roundsToday(state), state.settings.goal.rounds)}/${state.settings.goal.rounds}` : '–'}</b><small>today's goal</small></div>
-        <div><b>💎 ${gems(state)}</b><small>gems to spend</small></div>
-      </div>
-    </section>
-    <section class="card">
-      <h2>📋 This week</h2>
-      ${weeklyHtml()}
-    </section>
-    <section class="card">
-      <h2>⚡ Speed</h2>
-      ${speedHtml()}
-    </section>
-    <section class="card">
-      <h2>Rounds this week</h2>
-      <div class="bars">
-        ${days.map((d) => `<div class="bar"><span style="height:${(d.n / most) * 100}%"></span><b>${d.n || ''}</b><small>${d.label}</small></div>`).join('')}
-      </div>
-    </section>
-    <section class="card">
-      <h2>Needs practice</h2>
-      ${trouble.length ? `<div class="chips">${trouble.map((k) => {
-        const [a, b] = parseKey(k);
-        const s = stat(state, k);
-        return `<span class="chip trouble">${a} × ${b} = ${a * b} <small>missed ${s.wrong}×</small></span>`;
-      }).join('')}</div>` : '<p class="hint">Nothing right now. 🎉</p>'}
-      <button class="link" id="tomap">See the full Fact Map →</button>
-    </section>
-    <section class="card grownups">
-      <h2>👪 Share progress</h2>
-      <div class="actions left">
-        <a class="btn go" href="report.html">📄 Full report (print or PDF)</a>
-        <button class="btn" id="copysum">📋 Copy summary</button>
-      </div>
-      ${teacherCardHtml()}
-    </section>
-    <section class="card">
-      <h2>Recent rounds</h2>
-      ${history.length ? `<ul class="rounds">${history.slice(-20).reverse().map((h) => `
-        <li>
-          <span class="ricon">${MODE_ICON[h.mode] || '⭐'}</span>
-          <span class="rmain"><b>${h.right}${h.mode === 'blitz' ? ' right' : ` / ${h.total}`}</b> · ${esc(h.level)}<small>${when(h.t)}${h.secs ? ` · ${h.secs}s per answer` : ''}</small></span>
-          <span class="rstars">${'★'.repeat(h.stars)}${'☆'.repeat(3 - h.stars)}</span>
-        </li>`).join('')}</ul>` : '<p class="hint">No rounds yet.</p>'}
-    </section>`;
-  app.querySelector('.back').addEventListener('click', renderHome);
-  document.getElementById('tomap').addEventListener('click', renderMap);
-  document.getElementById('copysum').addEventListener('click', (e) => copyText(summaryText(buildSnapshot(state)), e.target));
-  document.getElementById('teacheron')?.addEventListener('click', () => {
-    state.reportCode = makeCode(REPORT_CODE_LENGTH);
-    persist(); // also uploads the first snapshot
-    renderProgress();
-  });
-  document.getElementById('copyteacher')?.addEventListener('click', (e) => copyText(document.getElementById('teacherlink').value, e.target));
-  document.getElementById('teacheroff')?.addEventListener('click', () => {
-    if (!confirm('Turn off the teacher link? Anyone who has it will no longer see the report.')) return;
-    deleteReport(state.reportCode);
-    state.reportCode = '';
-    persist();
-    renderProgress();
   });
 }
 

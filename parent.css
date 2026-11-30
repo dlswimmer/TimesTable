@@ -1,0 +1,124 @@
+/* Parent dashboard: builds on report.css (colors, cards, tiles, tables). */
+
+a { color: var(--brand); }
+.small { font-size: 0.85rem; }
+.err { color: var(--down); font-weight: 600; min-height: 1.2em; margin: 6px 0 0; }
+h3 { font-size: 0.9rem; margin: 0 0 6px; color: var(--muted); font-weight: 600; }
+h3 small { font-weight: 400; }
+
+/* PIN gate */
+.gate { max-width: 440px; margin: 12vh auto 0; text-align: center; }
+.gate h1 { margin-bottom: 8px; }
+.pinform { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.pinform input { width: 140px; text-align: center; letter-spacing: 0.25em; font-size: 1.2rem; }
+.pinform .q { font: 700 1.3rem Inter, sans-serif; display: flex; align-items: center; gap: 8px; }
+.pinform .q input { width: 90px; letter-spacing: 0; }
+.form .pinform { justify-content: flex-start; }
+
+input, select {
+  font: 500 1rem Inter, sans-serif; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0;
+}
+input:focus, select:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* tabs */
+.tabs {
+  display: flex; gap: 4px; overflow-x: auto; margin: 0 0 16px; padding: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  position: sticky; top: 8px; z-index: 5; scrollbar-width: none;
+}
+.tabs a {
+  flex: 1 0 auto; text-align: center; padding: 8px 14px; border-radius: 10px;
+  font-weight: 600; color: var(--muted); text-decoration: none; white-space: nowrap;
+}
+.tabs a.on { background: var(--brand); color: white; }
+.tabs a:not(.on):hover { background: var(--bg); color: var(--ink); }
+
+.tiles.small b { font-size: 1.35rem; }
+.tile small a { color: var(--brand); }
+.notice { border-color: var(--brand); }
+.btn.bad { color: var(--down); border-color: #fecaca; }
+.btn:disabled { opacity: 0.5; }
+
+/* pills for filters and table pickers */
+.filters, .tablepick { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.pill {
+  font: 600 0.9rem Inter, sans-serif; color: var(--ink); cursor: pointer;
+  background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 5px 12px;
+}
+.pill.on { background: var(--brand); border-color: var(--brand); color: white; }
+
+.chips.bad span { background: #fee2e2; }
+
+/* week trends */
+.trends { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.vbars { display: flex; align-items: stretch; gap: 3px; height: 150px; }
+.vbar { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.vbar .v { font-size: 0.7rem; color: var(--muted); height: 16px; font-variant-numeric: tabular-nums; }
+.vbar .b { flex: 1; width: 100%; display: flex; align-items: flex-end; background: var(--bg); border-radius: 4px; }
+.vbar .b i { display: block; width: 100%; background: var(--brand); border-radius: 4px; }
+.vbars.good .b i { background: var(--master); }
+.vbars.speed .b i { background: var(--learning); }
+.vbar small { font-size: 0.62rem; color: var(--muted); height: 16px; white-space: nowrap; overflow: hidden; }
+
+/* activity */
+.cal.wk { gap: 3px; max-width: 340px; }
+.cal.wk b { text-align: center; font-size: 0.75rem; color: var(--muted); }
+.cal.wk i { font-size: 0.7rem; border-radius: 6px; }
+.day { margin-bottom: 18px; }
+.dayhead { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 2px solid var(--line); }
+.dayhead span { color: var(--muted); font-size: 0.9rem; }
+.rounds td { vertical-align: top; }
+.rounds td small { display: block; color: var(--muted); font-size: 0.78rem; }
+.rounds .when { color: var(--muted); white-space: nowrap; width: 70px; }
+.rounds .num { white-space: nowrap; }
+.rounds { table-layout: fixed; }
+.rounds td:nth-child(2) { width: 30%; }
+.rounds td:nth-child(3), .rounds td:nth-child(4) { width: 90px; }
+.rounds .missed span { display: inline-block; margin: 0 4px 4px 0; background: #fee2e2; border-radius: 99px; padding: 1px 8px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+.rounds .missed em { color: var(--muted); font-size: 0.85rem; }
+
+/* facts grid (clickable) */
+.grid.pick button {
+  font: 600 0.75rem Inter, sans-serif; color: var(--ink); aspect-ratio: 1; border: 0; border-radius: 5px;
+  cursor: pointer; padding: 0; display: grid; place-items: center;
+}
+.grid.pick button.new { color: #9ca3af; }
+.grid.pick button.picked { outline: 3px solid var(--brand); outline-offset: 1px; }
+.factinfo { margin-top: 14px; padding: 12px; background: var(--bg); border-radius: 12px; min-height: 64px; }
+.factinfo p { margin: 0; }
+.factinfo dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 6px; }
+.factinfo dt { color: var(--muted); font-size: 0.8rem; }
+.factinfo dd { margin: 0; font-weight: 700; }
+.bytable td:nth-child(2) { white-space: nowrap; }
+
+/* settings forms */
+.form label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; margin: 8px 0; }
+.form label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.form label.check input { width: 18px; height: 18px; }
+.form .row { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+.form .row input { flex: 1; }
+.form p { margin: 6px 0; }
+.form .muted.small { margin-top: 0; }
+.form .actions { margin: 8px 0; }
+.cols > div > .card:last-child { margin-bottom: 0; }
+.saved { color: var(--up); font-weight: 600; min-height: 1.2em; }
+.danger h2 { color: var(--down); }
+.familycode { font: 800 1.6rem 'Baloo 2', sans-serif; letter-spacing: 0.08em; margin-bottom: 8px; }
+.sharelist { list-style: none; padding: 0; margin: 6px 0 12px; }
+.sharelist li { padding: 4px 0; }
+.sharelist label.check { margin: 0; }
+
+.modal { position: fixed; inset: 0; background: rgb(15 23 42 / 0.5); display: grid; place-items: center; padding: 16px; z-index: 20; }
+.modal-box { max-width: 400px; width: 100%; }
+
+@media (max-width: 900px) {
+  .trends { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .rounds .missed { display: none; }
+  .rounds td:nth-child(2) { width: auto; }
+  .rounds td:nth-child(3), .rounds td:nth-child(4) { width: 64px; }
+  .factinfo dl { grid-template-columns: repeat(2, 1fr); }
+  .top h1 { font-size: 1.5rem; }
+}
